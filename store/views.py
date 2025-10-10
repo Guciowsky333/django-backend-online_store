@@ -4,7 +4,7 @@ from rest_framework import viewsets, status
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.views import APIView
 
-from .models import Product, Order, OrderItem, Coupon, Cart
+from .models import Product, Order, OrderItem, Coupon, Cart, Account
 from .serializers import OrderSerializer, OrderItemSerializer, ProductSerializer, RegisterSerializer, CartSerializer
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -12,6 +12,9 @@ from django.utils import timezone
 from decimal import Decimal
 from django.db.models import Q
 from django.db import transaction
+
+from .tests.test_endpoints import coupon
+
 
 # Create your views here.
 
@@ -21,6 +24,7 @@ class OrderViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         return Order.objects.filter(user=self.request.user)
+
 
     def _validate_coupon(self, order, code):
         try:
@@ -35,6 +39,41 @@ class OrderViewSet(viewsets.ModelViewSet):
         discount = order.cart.total_order_price * (Decimal(coupon.discount) / Decimal('100.00'))
         price_after_discount = order.cart.total_order_price - discount
         return price_after_discount, coupon
+
+    def _validate_points(self, user, points, order):
+        try:
+            points = int(points)
+        except (ValueError, TypeError):
+            return Response({'message': 'Points must be a number'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            account = Account.objects.get(user=user)
+        except Account.DoesNotExist:
+            return Response({'message': 'Account not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        if points <0:
+            return Response({'message': 'Points must be a non-negative number'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if points > account.points:
+            return Response({'message': 'You don"t hava that many points'}, status=status.HTTP_400_BAD_REQUEST)
+
+        return points, account
+
+
+    def _validate_order(self, order, user):
+        if not order:
+            return Response({"message": "Order not found"}, status=status.HTTP_404_NOT_FOUND)
+        if order.user != user:
+            return Response({
+                "message": "You are not the owner this order"
+            }, status=status.HTTP_403_FORBIDDEN)
+        if order.status != Order.Status.PENDING:
+            return Response({
+                'message': 'This order is already paid'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        return order
+
+
 
 
     def create(self, request):
@@ -64,24 +103,43 @@ class OrderViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def paid(self, request, pk=None):
         order = Order.objects.filter(pk=pk).first()
-        if not order:
-            return Response({"message": "Order not found"}, status=status.HTTP_404_NOT_FOUND)
-        if order.user != request.user:
-            return Response({
-                "message": "You are not the owner this order"
-            }, status=status.HTTP_403_FORBIDDEN)
+
+        #validate order
+        result = self._validate_order(order, request.user)
+        if isinstance(result, Response):
+            return result
+        order = result
+
         code = request.data.get('code')
+        points = request.data.get('points', 0)
+
+        #validate points
+        result = self._validate_points(request.user, points, order)
+        if isinstance(result, Response):
+            return result
+        points, account = result
+
+        #validate coupon
         if code:
             result = self._validate_coupon(order, code)
             if isinstance(result, Response):
                 return result
-            price_after_discount = result[0]
-            order.status = Order.Status.PAID
-            order.total_order_price = price_after_discount
-            order.save()
+            basic_price = result[0]
         else:
-            order.status = Order.Status.PAID
-            order.save()
+            basic_price = order.cart.total_order_price
+
+        points_to_use = min(points, basic_price)
+        finally_price = max(basic_price - points, 0)
+        earned_points = Decimal(order.cart.total_order_price) // Decimal('100.00')
+
+        account.points -= points_to_use
+        account.points += earned_points
+        account.save()
+
+        order.total_order_price = finally_price
+        order.status = Order.Status.PAID
+        order.save()
+
         serializer = self.serializer_class(order)
         return Response({
             "message":"your order has been paid",
@@ -91,54 +149,60 @@ class OrderViewSet(viewsets.ModelViewSet):
     @action(detail=True, methods=['post'])
     def shipped(self, request, pk=None):
         order = Order.objects.filter(pk=pk).first()
-        if not order:
-            return Response({"message": "Order not found"}, status=status.HTTP_404_NOT_FOUND)
-        if order.user != request.user:
-            return Response({
-                "message": "You are not the owner this order"
-            }, status=status.HTTP_403_FORBIDDEN)
+        result = self._validate_order(order, request.user)
+        if isinstance(result, Response):
+            return result
+        order = result
         order.status = Order.Status.SHIPPED
         order.save()
         return Response({'message':f'{order.status}'})
 
+
     @action(detail=True, methods=['post'])
-    def apply_coupon(self, request, pk=None):
-        code = request.data.get('code')
-        #checking if order is already paid
+    def calculate(self, request, pk=None):
+        print(self.action_map)
+
+        #taking and checking order
         order = Order.objects.filter(pk=pk).first()
-        if not order:
-            return Response({'message':'This order not exists'}, status.HTTP_404_NOT_FOUND)
-        if order.user != request.user:
-            return Response({
-                "message": "You are not the owner this order"
-            }, status=status.HTTP_403_FORBIDDEN)
+        order_result = self._validate_order(order, request.user)
+        if isinstance(order_result, Response):
+            return order_result
+        order = order_result
+        order_price = order.cart.total_order_price
 
-
-        if order.status != Order.Status.PENDING:
-            return Response({
-                'message':'This order is already paid'
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-
-        result = self._validate_coupon(order, code)
-        if isinstance(result, Response):
-            return result
-        price_after_discount, coupon = result
-
-        #order serializer
+        #creating serializer
         order_serializer = OrderSerializer(order)
         data = order_serializer.data
 
-        #adding price after discount to our data
-        data['discount_percent'] = f'{coupon.discount}%'
-        data['price_after_discount'] = price_after_discount
+        # taking and checking points
+        points = request.data.get('points', 0)
+        points_result = self._validate_points(request.user, points, order)
+        if isinstance(points_result, Response):
+            return points_result
+        points, account = points_result
+
+
+        #taking and checking coupon
+        code = request.data.get('code')
+        if code:
+            coupon_result = self._validate_coupon(order, code)
+            if isinstance(coupon_result, Response):
+                return coupon_result
+            basic_price, coupon = coupon_result
+            data["discount_percent"] = f'{coupon.discount}%'
+        else:
+            basic_price = order_price
+            data["discount_percent"] = '0 %'
+
+
+        points_to_use = min(points, basic_price)
+        data["final_price"] = basic_price - points_to_use
+        data["your_points"] = account.points - points_to_use
+
         return Response({
-            "message":'Coupon applied successfully',
+            "message": "Your order after calculation",
             "data": data
-        },status=status.HTTP_200_OK)
-
-
-
+        }, status=status.HTTP_200_OK)
 
 
 
@@ -156,7 +220,8 @@ class RegisterAPIView(APIView):
     def post(self, request):
         serializer = RegisterSerializer(data=request.data)
         if serializer.is_valid():
-            serializer.save()
+            user = serializer.save()
+            Account.objects.create(user=user)
             return Response({"message":"account created successfully"}, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
@@ -191,7 +256,7 @@ class CartViewSet(viewsets.ModelViewSet):
             #checking if quantity order porducts is a number
             try:
                 quantity = int(item['quantity'])
-            except ValueError:
+            except (ValueError, TypeError):
                 return Response({'message': f'quantity {item["quantity"]} must be number'},
                                 status=status.HTTP_400_BAD_REQUEST)
 
@@ -219,9 +284,6 @@ class CartViewSet(viewsets.ModelViewSet):
         if hasattr(cart, 'order') and cart.order.status != Order.Status.PENDING:
             return Response({'message': 'Your cart is already paid'}, status=status.HTTP_400_BAD_REQUEST)
         return cart
-
-
-
 
     def create(self, request):
         user = self.request.user
@@ -329,6 +391,9 @@ class CartViewSet(viewsets.ModelViewSet):
             "message":"cart updated successfully",
             "cart": serializer.data
         }, status=status.HTTP_200_OK)
+
+
+
 
     def destroy(self, request, pk=None):
         user = self.request.user

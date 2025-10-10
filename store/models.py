@@ -41,6 +41,7 @@ class Order(models.Model):
         super().save(*args, **kwargs)
 
 
+
 class OrderItem(models.Model):
     cart = models.ForeignKey("Cart", on_delete=models.CASCADE, related_name='items')
     product = models.ForeignKey(Product, on_delete=models.CASCADE)
@@ -88,4 +89,9 @@ class Cart(models.Model):
         for item in self.items.all():
             item.delete()
         super().delete(*args, **kwargs)
+
+class Account(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='account')
+    points = models.PositiveIntegerField(default=0)
+
 

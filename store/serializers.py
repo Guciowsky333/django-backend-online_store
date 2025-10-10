@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Order, OrderItem, Product, Coupon, Cart
+from .models import Order, OrderItem, Product, Coupon, Cart, Account
 from django.utils import timezone
 from django.contrib.auth.models import User
 
@@ -27,7 +27,7 @@ class OrderSerializer(serializers.ModelSerializer):
         model = Order
         fields =['id','items', 'total_order_price', 'status']
     def get_total_order_price(self, obj):
-        if hasattr(obj, 'total_order_price') and obj.total_order_price:
+        if hasattr(obj, 'total_order_price') and obj.total_order_price is not None:
             return obj.total_order_price
         if hasattr(obj, 'cart') and obj.cart:
             return obj.cart.total_order_price
@@ -83,6 +83,7 @@ class RegisterSerializer(serializers.ModelSerializer):
             password=data['password'],
         )
         return user
+
 
 
 

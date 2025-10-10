@@ -2,10 +2,12 @@ import pytest
 from django.contrib.auth.models import User
 from rest_framework import status
 from rest_framework.test import APIClient
-from store.models import Product, Order, OrderItem, Coupon, Cart
+from rest_framework.reverse import reverse
+from store.models import Product, Order, OrderItem, Coupon, Cart, Account
 from decimal import Decimal
 from datetime import timedelta
 from django.utils import timezone
+
 
 
 #<------------------------------------------- all fixture objects ---------------------------------------------->
@@ -50,22 +52,6 @@ def cart(existing_user):
         user = existing_user,
     )
 
-#fictitious order to test
-@pytest.fixture
-def order(db, user, product):
-    cart = Cart.objects.create(user=user)
-    OrderItem.objects.create(
-        cart = cart,
-        product = product,
-        quantity = 10,
-    )
-    order = Order.objects.create(
-        cart = cart,
-        user = user,
-    )
-
-    return order
-
 #fictitious coupon to test
 @pytest.fixture
 def coupon(db):
@@ -73,6 +59,22 @@ def coupon(db):
         code = "testcode",
         discount = 10,
         data_end = timezone.now() + timedelta(days=1),
+    )
+
+#fictitious account to test
+@pytest.fixture
+def account(db, existing_user):
+    return Account.objects.create(
+        user = existing_user,
+        points = 100
+    )
+
+#fictitious order to test
+@pytest.fixture
+def order(db, existing_user, cart):
+    return Order.objects.create(
+        cart = cart,
+        user = existing_user,
     )
 
 #<------------------------------------------------ tests -------------------------------------------------->
@@ -118,6 +120,19 @@ def test_RegisterAPIView(payload, expected_status, existing_user):
     client = APIClient()
     response = client.post('/api/register/', payload)
     assert response.status_code == expected_status
+
+
+
+def test_RegisterAPIView_created_Account(existing_user):
+    client = APIClient()
+    body = {
+        'username': 'testuser',
+        'password': '12345',
+        'password2': '12345',
+    }
+    response = client.post('/api/register/', body, format='json')
+    user = User.objects.get(username='testuser')
+    assert Account.objects.filter(user=user).exists()
 
 #-----------------------------------test endpoint get CartView ---------------------------------------------------
 def test_get_CartView(existing_user, cart, product):
@@ -182,13 +197,10 @@ def test_post_CartView_with_too_many_items(existing_user, product):
     assert data["message"] == f"We dont have enough quantity of this product {product.name}"
 
 
-def test_post_CartView_user_with_existing_no_paid_order(existing_user, product, cart):
+def test_post_CartView_user_with_existing_no_paid_order(existing_user, product, cart, order):
     client = APIClient()
     client.force_authenticate(user=existing_user)
-    order = Order.objects.create(
-        cart=cart,
-        user= existing_user,
-        )
+
 
     body = {
         "items":[
@@ -226,7 +238,7 @@ def test_put_CartView_quantity_in_store_and_cart(existing_user,product, product1
     old_quantity_product1 = product1.quantity
     body = {
         "items":[
-            {"product_name":product.name,"quantity":10},
+            {"product_name":product.name,"quantity":'10'},
         ]
     }
     client.post('/api/carts/', body , format='json')
@@ -294,14 +306,13 @@ def test_put_CartView_nonexistent_cart(user, product, cart):
 
 
 #add order to cart and changing order status to PAID
-def test_put_CartView_with_paid_order(existing_user, product, cart):
+def test_put_CartView_with_paid_order(existing_user, product, cart, order):
     client = APIClient()
     client.force_authenticate(user=existing_user)
-    order = Order.objects.create(
-        user = existing_user,
-        cart = cart,
-        status = Order.Status.PAID
-    )
+
+    order.status = Order.Status.PAID
+    order.save()
+
     body = {
         "items":[
             {'product_name':product.name, 'quantity':10},
@@ -388,14 +399,13 @@ def test_delete_CartView_correct(existing_user, product):
     #checking if quantity with order items was return back to the store
     assert product.quantity == old_quantity_product
 
-def test_delete_CartView_with_paid_order(existing_user, cart):
+def test_delete_CartView_with_paid_order(existing_user, cart, order):
     client = APIClient()
     client.force_authenticate(user=existing_user)
-    order = Order.objects.create(
-        user = existing_user,
-        cart = cart,
-        status = Order.Status.PAID
-    )
+
+    order.status = Order.Status.PAID
+    order.save()
+
     response = client.delete(f'/api/carts/{cart.id}/')
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     data = response.json()
@@ -457,13 +467,10 @@ def test_post_OrderViewSet_with_wrong_user(user,cart):
     assert data['message'] == 'You are not the owner this cart'
 
 
-def test_post_OrderViewSet_with_existing_order(existing_user, cart):
+def test_post_OrderViewSet_with_existing_order(existing_user, cart, order):
     client = APIClient()
     client.force_authenticate(user=existing_user)
-    Order.objects.create(
-        user = existing_user,
-        cart = cart,
-    )
+
     body = {
         "cart_id":f'{cart.id}',
     }
@@ -472,105 +479,6 @@ def test_post_OrderViewSet_with_existing_order(existing_user, cart):
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     assert data["message"] == "This cart already has exist order"
 
-#--------------------------------------- tests apply coupon ------------------------------------------
-
-def test_post_apply_coupon_correct(existing_user, coupon,product, cart):
-    client = APIClient()
-    client.force_authenticate(user=existing_user)
-
-    #add product to cart
-    body = {
-        "items":[
-            {'product_name':product.name, 'quantity':10},
-        ]
-    }
-    client.put(f'/api/carts/{cart.id}/', body, format='json')
-
-    #creating order to this cart
-    order = Order.objects.create(
-        user = existing_user,
-        cart = cart,
-    )
-    old_total_order_price = order.cart.total_order_price
-
-    #apply coupon
-    body1 = {
-        "code": coupon.code,
-    }
-    response = client.post(f'/api/orders/{order.id}/apply_coupon/', body1, format='json')
-    order.refresh_from_db()
-    data = response.json()
-    assert response.status_code == status.HTTP_200_OK
-
-    #checking price after discount
-    discount_percent = coupon.discount
-    discount = (Decimal(discount_percent) / Decimal('100.00')) * Decimal(old_total_order_price)
-    price_after_discount = order.cart.total_order_price - discount
-    assert data["data"]["price_after_discount"] == price_after_discount
-    assert data["message"] == 'Coupon applied successfully'
-
-def test_post_apply_coupon_wrong_code(existing_user, cart):
-    client = APIClient()
-    client.force_authenticate(user=existing_user)
-    order = Order.objects.create(
-        user = existing_user,
-        cart = cart,
-    )
-    body = {
-        "code": "not existing code",
-    }
-    response = client.post(f'/api/orders/{order.id}/apply_coupon/', body, format='json')
-    data = response.json()
-    assert response.status_code == status.HTTP_404_NOT_FOUND
-    assert data['message'] == 'invalid coupon code'
-
-def test_post_apply_coupon_too_old(existing_user, cart):
-    client = APIClient()
-    client.force_authenticate(user=existing_user)
-    coupon = Coupon.objects.create(
-        code="test_code",
-        discount=10,
-        data_start=timezone.now() - timedelta(days=3),
-        data_end=timezone.now() - timedelta(days=1)
-    )
-    order = Order.objects.create(
-        user = existing_user,
-        cart = cart,
-    )
-    body = {
-        "code": coupon.code,
-    }
-    response = client.post(f'/api/orders/{order.id}/apply_coupon/', body, format='json')
-    data = response.json()
-    assert response.status_code == status.HTTP_400_BAD_REQUEST
-    assert data['message'] == 'this coupon has expired'
-
-def test_post_apply_coupon_not_exist_order(existing_user, cart, coupon):
-    client = APIClient()
-    client.force_authenticate(user=existing_user)
-    body = {
-        "code": coupon.code,
-    }
-    response = client.post(f'/api/orders/{coupon.id}/apply_coupon/', body, format='json')
-    data = response.json()
-    assert response.status_code == status.HTTP_404_NOT_FOUND
-    assert data['message'] == 'This order not exists'
-
-def test_post_apply_coupon_order_with_wrong_status(existing_user, cart, coupon):
-    client = APIClient()
-    client.force_authenticate(user=existing_user)
-    order = Order.objects.create(
-        user = existing_user,
-        cart = cart,
-        status=Order.Status.PAID,
-    )
-    body = {
-        "code": coupon.code,
-    }
-    response = client.post(f'/api/orders/{order.id}/apply_coupon/', body, format='json')
-    data = response.json()
-    assert response.status_code == status.HTTP_400_BAD_REQUEST
-    assert data['message'] == 'This order is already paid'
 
 #------------------------------------tests endpoint that change order status to paid-----------------------
 
@@ -580,9 +488,12 @@ def test_post_apply_coupon_order_with_wrong_status(existing_user, cart, coupon):
         ("without",status.HTTP_200_OK,100),
     ]
 )
-def test_post_paid_order_correct(coupon_code, expected_status, expected_price, existing_user, cart, coupon, product):
+def test_post_paid_order_with_coupon(coupon_code, expected_status, expected_price, existing_user, cart, coupon, product, order):
     client = APIClient()
     client.force_authenticate(user=existing_user)
+    account = Account.objects.create(
+        user = existing_user,
+    )
     body = {
         "items":[
             {'product_name':product.name, 'quantity':1},
@@ -590,21 +501,103 @@ def test_post_paid_order_correct(coupon_code, expected_status, expected_price, e
     }
     client.put(f'/api/carts/{cart.id}/', body, format='json')
 
-    order = Order.objects.create(
-        user = existing_user,
-        cart = cart,
-    )
+    body2 = {"code": coupon.code} if coupon_code == "exist" else None
+    response = client.post(f'/api/orders/{order.id}/paid/', body2, format='json')
 
-    body1 = {"code": coupon.code} if coupon_code == "exist" else None
-    response = client.post(f'/api/orders/{order.id}/paid/', body1, format='json')
+    account.refresh_from_db()
     order.refresh_from_db()
+
     data = response.json()
+
     assert response.status_code == expected_status
     assert order.status == Order.Status.PAID
     assert data["data"]["total_order_price"] == expected_price
     assert data["message"] == "your order has been paid"
 
 
+@pytest.mark.parametrize(
+    'points, expected_price, expected_status',[
+        (100, 0, status.HTTP_200_OK),  #<---- points are the same as order price so order price should be 0
+        ('30', 70, status.HTTP_200_OK),  #<---- user use 30 points so order price should be lower than 30
+        (101, None, status.HTTP_400_BAD_REQUEST),  #<---- user doesn't have that many points
+        (-1, None, status.HTTP_400_BAD_REQUEST),  #<---- points are lower than 0
+        ("a", None, status.HTTP_400_BAD_REQUEST),  #<---- points are not be number
+    ]
+)
+def test_post_paid_order_with_points(points, expected_price, expected_status, existing_user, cart, product, order, account):
+    client = APIClient()
+    client.force_authenticate(user=existing_user)
+
+    body = {
+        "items":[
+            {'product_name':product.name, 'quantity':1},
+        ]
+    }
+    client.put(f'/api/carts/{cart.id}/', body, format='json')
+
+
+    body1 = {
+        "points": points,
+    }
+    response=client.post(f'/api/orders/{order.id}/paid/', body1, format='json')
+    account.refresh_from_db()
+    order.refresh_from_db()
+    data = response.json()
+    assert response.status_code == expected_status
+    if expected_status == 200:
+        assert Decimal(str(data["data"]["total_order_price"])) == Decimal(expected_price)
+
+#----------------------------------------- tests endpoint calculate -----------------------------------------------------------
+@pytest.mark.parametrize(
+    'points, code, expected_price, expected_status',[
+        (50, 'code', 40, status.HTTP_200_OK),     #<--- use both code adn points correct
+        (50, None , 50, status.HTTP_200_OK),      #<--- use only points
+        (None, 'code', 90, status.HTTP_200_OK),   #<--- use only coupon
+
+        ('not_number','code', None, status.HTTP_400_BAD_REQUEST ),   #<--- user typed points that aren't be number
+        (-1, 'code',None, status.HTTP_400_BAD_REQUEST ),             #<--- user typed negative points
+        (101, 'code', None, status.HTTP_400_BAD_REQUEST ),           #<--- user typed too much points
+        (50, 'expired_coupon', None, status.HTTP_400_BAD_REQUEST ),  #<--- user typed expired coupon
+
+    ]
+)
+
+def test_post_calculate(points, code, expected_price, expected_status, existing_user, account, order, cart, product, coupon):
+    client = APIClient()
+    client.force_authenticate(user=existing_user)
+
+
+    #creating order with one product inside equal 100 zl
+    body = {
+        "items":[
+            {'product_name':product.name, 'quantity':1},
+        ]
+    }
+    client.put(f"/api/carts/{cart.id}/", body, format="json")
+
+    #if user didn't type points we use 0 points
+    if not points:
+        points = 0
+
+
+    body2 = {
+        "points": points,
+    }
+    if code:
+        if code == 'expired_coupon':
+            coupon.data_start = timezone.now() - timezone.timedelta(days=3)
+            coupon.data_end = timezone.now() - timezone.timedelta(days=1)
+            coupon.save()
+        body2['code'] = coupon.code
+    response = client.post(f'/api/orders/{order.id}/calculate/', body2, format='json')
+
+
+
+    data = response.json()
+    assert response.status_code == expected_status
+
+    if response.status_code == 200:
+        assert data["data"]["final_price"] == expected_price
 
 
 

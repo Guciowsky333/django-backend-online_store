@@ -1,11 +1,12 @@
 from django.shortcuts import render
 from django_filters.rest_framework import DjangoFilterBackend
-from rest_framework import viewsets, status
+from rest_framework import viewsets, status, permissions
 from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.views import APIView
 
 from .models import Product, Order, OrderItem, Coupon, Cart, Account
-from .serializers import OrderSerializer, OrderItemSerializer, ProductSerializer, RegisterSerializer, CartSerializer
+from .serializers import OrderSerializer, OrderItemSerializer, ProductSerializer, RegisterSerializer, CartSerializer, \
+    AccountSerializer
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from django.utils import timezone
@@ -132,10 +133,12 @@ class OrderViewSet(viewsets.ModelViewSet):
         finally_price = max(basic_price - points, 0)
         earned_points = Decimal(order.cart.total_order_price) // Decimal('100.00')
 
+        #add points to account
         account.points -= points_to_use
         account.points += earned_points
         account.save()
 
+        #chenging total order price
         order.total_order_price = finally_price
         order.status = Order.Status.PAID
         order.save()
@@ -407,6 +410,72 @@ class CartViewSet(viewsets.ModelViewSet):
         cart.delete()
         return Response({'message':'cart deleted successfully'},status=status.HTTP_200_OK)
 
+
+
+class AccountViewSet(viewsets.ModelViewSet):
+    permission_classes = [IsAuthenticated]
+    serializer_class = AccountSerializer
+
+    def get_queryset(self):
+        return Account.objects.filter(user=self.request.user)
+
+    @action(detail=True, methods=['post'])
+    def change_password(self, request, pk=None):
+        account = Account.objects.filter(pk=pk, user=self.request.user).first()
+        if not account:
+            return Response({'message':'Account not found'}, status=status.HTTP_404_NOT_FOUND)
+
+        old_password = request.data.get('old_password')
+        new_password = request.data.get('new_password')
+        new_password_again = request.data.get('new_password_again')
+
+        if not old_password or not new_password or not new_password_again:
+            return Response({
+                "message":"You have to typed all 3 fields"
+            },status=status.HTTP_400_BAD_REQUEST)
+        if not account.user.check_password(old_password):
+            return Response({
+                "message":"Your old password is not correct"
+            },status=status.HTTP_400_BAD_REQUEST)
+        if old_password == new_password:
+            return Response({
+                "message":"Your new password is the same as your old password"
+            }, status=status.HTTP_400_BAD_REQUEST)
+        if new_password != new_password_again:
+            return Response({
+                "message":"Fields new_password and new_password_again must be the same"
+            },status=status.HTTP_400_BAD_REQUEST)
+        if len(new_password) < 3:
+            return Response({
+                "message":"Password must be at least 3 characters"
+            }, status=status.HTTP_400_BAD_REQUEST)
+        account.user.set_password(new_password)
+        account.user.save()
+        return Response({
+            "message":"Your password has been changed"
+        },status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=['post'])
+    def change_username(self, request, pk=None):
+        account = Account.objects.filter(pk=pk, user=self.request.user).first()
+        if not account:
+            return Response({'message':'Account not found'}, status=status.HTTP_404_NOT_FOUND)
+        new_username = request.data.get('new_username')
+
+        if not new_username:
+            return Response({
+                "message":"You have to typed fields new_username"
+            },status=status.HTTP_400_BAD_REQUEST)
+
+        if account.user.username == new_username:
+            return Response({
+                "message":"You already have the same username"
+            },status=status.HTTP_400_BAD_REQUEST)
+        account.user.username = new_username
+        account.user.save()
+        return Response({
+            "message":"Your username has been changed"
+        },status=status.HTTP_200_OK)
 
 
 

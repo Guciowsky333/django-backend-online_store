@@ -24,7 +24,7 @@ def user(db):
 def existing_user(db):
     return User.objects.create_user(
         username = "user",
-        password = "1234567"
+        password = "test"
     )
 
 #fictitious product to test
@@ -599,10 +599,70 @@ def test_post_calculate(points, code, expected_price, expected_status, existing_
     if response.status_code == 200:
         assert data["data"]["final_price"] == expected_price
 
+#--------------------------------------------- tests endpoints to chang account --------------------------------------
+@pytest.mark.parametrize(
+    'old_password, new_password, new_password_again, expected_status, expected_response',[
+        ('test', 'test1', 'test1',status.HTTP_200_OK, 'Your password has been changed'),
 
+        ('' , '' , '' , status.HTTP_400_BAD_REQUEST, 'You have to typed all 3 fields'),
 
+        ('wrong_password', 'test1', 'test1',
+         status.HTTP_400_BAD_REQUEST, 'Your old password is not correct'),
 
+        ('test', 'test', 'test',
+         status.HTTP_400_BAD_REQUEST, 'Your new password is the same as your old password'),
 
+        ('test', 'test1', 'test',
+         status.HTTP_400_BAD_REQUEST, 'Fields new_password and new_password_again must be the same'),
 
+        ('test', '12', '12',
+         status.HTTP_400_BAD_REQUEST, 'Password must be at least 3 characters'),
+    ]
+
+)
+
+def test_endpoints_change_password(old_password, new_password, new_password_again, expected_status, expected_response, existing_user, account):
+    client = APIClient()
+    client.force_authenticate(user=existing_user)
+
+    body = {
+        'old_password':old_password,
+        'new_password':new_password,
+        'new_password_again':new_password_again,
+    }
+
+    response = client.post(f'/api/accounts/{account.id}/change_password/', body, format='json')
+    data = response.json()
+
+    existing_user.refresh_from_db()
+    assert response.status_code == expected_status
+    assert data['message'] == expected_response
+
+    if response.status_code == 200:
+        assert existing_user.check_password(new_password)
+
+@pytest.mark.parametrize(
+    'new_username, expected_status, expected_response', [
+        ('user1', status.HTTP_200_OK,'Your username has been changed'),
+        ('', status.HTTP_400_BAD_REQUEST,'You have to typed fields new_username'),
+        ('user', status.HTTP_400_BAD_REQUEST,'You already have the same username'),
+    ]
+)
+
+def test_endpoints_change_username(new_username, expected_status, expected_response, existing_user, account):
+    client = APIClient()
+    client.force_authenticate(user=existing_user)
+    body = {
+        'new_username':new_username,
+    }
+    response = client.post(f'/api/accounts/{account.id}/change_username/', body, format='json')
+    data = response.json()
+
+    existing_user.refresh_from_db()
+    assert response.status_code == expected_status
+    assert data['message'] == expected_response
+
+    if response.status_code == 200:
+        assert existing_user.username == new_username
 
 

@@ -547,6 +547,60 @@ def test_post_paid_order_with_points(points, expected_price, expected_status, ex
     if expected_status == 200:
         assert Decimal(str(data["data"]["total_order_price"])) == Decimal(expected_price)
 
+
+def test_check_spent_money_in_account_after_two_order(existing_user, product, account):
+    client = APIClient()
+    client.force_authenticate(user=existing_user)
+
+    cart1=Cart.objects.create(
+        user = existing_user,
+    )
+
+    cart2=Cart.objects.create(
+        user = existing_user,
+    )
+
+    body1 = {
+        "items":[
+            {'product_name':product.name, 'quantity':1},  #<--- price = 100
+        ]
+    }
+
+    body2 = {
+        "items":[
+            {'product_name':product.name, 'quantity':2},  #<--- price = 200
+        ]
+    }
+    client.put(f'/api/carts/{cart1.id}/', body1, format='json')
+    client.put(f'/api/carts/{cart2.id}/', body2, format='json')
+
+    cart1.refresh_from_db()
+    cart2.refresh_from_db()
+
+    order1=Order.objects.create(
+        user = existing_user,
+        cart = cart1,
+    )
+
+    order2=Order.objects.create(
+        user = existing_user,
+        cart = cart2,
+    )
+
+
+    client.post(f'/api/orders/{order1.id}/paid/')
+    client.post(f'/api/orders/{order2.id}/paid/')
+
+    order1.refresh_from_db()
+    order2.refresh_from_db()
+    account.refresh_from_db()
+
+    assert (account.money_spent == (product.price * Decimal(body1["items"][0]['quantity']))
+            + (product.price * Decimal(body2["items"][0]['quantity'])))
+
+
+
+
 #----------------------------------------- tests endpoint calculate -----------------------------------------------------------
 @pytest.mark.parametrize(
     'points, code, expected_price, expected_status',[

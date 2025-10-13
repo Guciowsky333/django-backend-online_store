@@ -87,7 +87,7 @@ class RegisterSerializer(serializers.ModelSerializer):
 class AccountSerializer(serializers.ModelSerializer):
     class Meta:
         model = Account
-        fields =['username','id']
+        fields =['username','id','money_spent']
 
 
 

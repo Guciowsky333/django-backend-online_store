@@ -93,5 +93,6 @@ class Cart(models.Model):
 class Account(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='account')
     points = models.PositiveIntegerField(default=0)
+    money_spent = models.PositiveIntegerField(default=0)
 
 

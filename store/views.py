@@ -136,12 +136,14 @@ class OrderViewSet(viewsets.ModelViewSet):
         #add points to account
         account.points -= points_to_use
         account.points += earned_points
-        account.save()
+        account.money_spent += finally_price
 
         #chenging total order price
         order.total_order_price = finally_price
         order.status = Order.Status.PAID
+
         order.save()
+        account.save()
 
         serializer = self.serializer_class(order)
         return Response({

@@ -5,22 +5,20 @@ Backend for onlie shop with gaming accessories that handle users, carts, order a
 
 ## ⚙️ Local run
 to backend this shop in Local:
-1. **Copies the entire repository git clone:**
 ```bash
- https://gitlab.com/marcin123/sklep-api.git ```
+1. #Copies the entire repository git clone:
+ https://gitlab.com/marcin123/sklep-api.git 
 
-2. **Enter the folder:**
-```bash
-cd sklep-api.git```
-3. **Install all required libraries in your Python virtual environmen:** 
-```bash
-pip install -r requirements.txt```
-4. **Run migrations:** 
-```bash
-python manage.py migrate```
-5. **Run server:** 
-```bash
-python manage.py runserver```
+2. #Enter the folder:
+cd sklep-api.git
+
+3. #Install all required libraries in your Python virtual environmen:
+pip install -r requirements.txt
+4. #Run migrations:
+python manage.py migrate
+5. #Run server: 
+python manage.py runserver
+```
 
 List of all endpoints
 | Endpoint | Method |

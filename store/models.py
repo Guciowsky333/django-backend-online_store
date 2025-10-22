@@ -76,7 +76,7 @@ class Coupon(models.Model):
 
 class Cart(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
-    paid = models.BooleanField(default=False)
+
 
     @property
     def total_order_price(self):

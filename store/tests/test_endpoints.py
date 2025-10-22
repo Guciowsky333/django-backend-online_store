@@ -230,8 +230,8 @@ def test_post_CartView_user_with_existing_cart(existing_user, product, cart):
 
 
 
-# -------------------------------------- tests endpoint put CartView -------------------------------------------
-def test_put_CartView_quantity_in_store_and_cart(existing_user,product, product1):
+# -------------------------------------- tests endpoint patch CartView -------------------------------------------
+def test_patch_CartView_quantity_in_store_and_cart(existing_user,product, product1):
     client = APIClient()
     client.force_authenticate(user=existing_user)
     old_quantity_product = product.quantity
@@ -251,7 +251,7 @@ def test_put_CartView_quantity_in_store_and_cart(existing_user,product, product1
             {"product_name":product1.name,"quantity":5}
         ]
     }
-    response = client.put(f'/api/carts/{cart.id}/', body1, format='json')
+    response = client.patch(f'/api/carts/{cart.id}/', body1, format='json')
     product.refresh_from_db()
     product1.refresh_from_db()
     assert response.status_code == status.HTTP_200_OK
@@ -271,7 +271,7 @@ def test_put_CartView_quantity_in_store_and_cart(existing_user,product, product1
 
 
 
-def test_put_CartView_nonexistent_product(existing_user, cart):
+def test_patch_CartView_nonexistent_product(existing_user, cart):
     client = APIClient()
     client.force_authenticate(user=existing_user)
     body = {
@@ -280,7 +280,7 @@ def test_put_CartView_nonexistent_product(existing_user, cart):
         ]
 
     }
-    response = client.put(f'/api/carts/{cart.id}/', body, format='json')
+    response = client.patch(f'/api/carts/{cart.id}/', body, format='json')
     assert response.status_code == status.HTTP_404_NOT_FOUND
     data = response.json()
     assert data['message'] == 'product nonexistent_product not found'
@@ -290,7 +290,7 @@ def test_put_CartView_nonexistent_product(existing_user, cart):
 
 
 #we use user not existing_user and cart that is creating by existing_user
-def test_put_CartView_nonexistent_cart(user, product, cart):
+def test_patch_CartView_nonexistent_cart(user, product, cart):
     client = APIClient()
     client.force_authenticate(user=user)
     body = {
@@ -298,7 +298,7 @@ def test_put_CartView_nonexistent_cart(user, product, cart):
             {'product_name':product.name, 'quantity':10},
         ]
     }
-    response = client.put(f'/api/carts/{cart.id}/', body, format='json')
+    response = client.patch(f'/api/carts/{cart.id}/', body, format='json')
     assert response.status_code == status.HTTP_404_NOT_FOUND
     data = response.json()
     assert data['message'] == 'cart not found'
@@ -306,7 +306,7 @@ def test_put_CartView_nonexistent_cart(user, product, cart):
 
 
 #add order to cart and changing order status to PAID
-def test_put_CartView_with_paid_order(existing_user, product, cart, order):
+def test_patch_CartView_with_paid_order(existing_user, product, cart, order):
     client = APIClient()
     client.force_authenticate(user=existing_user)
 
@@ -318,13 +318,13 @@ def test_put_CartView_with_paid_order(existing_user, product, cart, order):
             {'product_name':product.name, 'quantity':10},
         ]
     }
-    response = client.put(f'/api/carts/{cart.id}/', body, format='json')
+    response = client.patch(f'/api/carts/{cart.id}/', body, format='json')
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     data = response.json()
     assert data['message'] == 'Your cart is already paid'
 
 
-def test_put_CartView_with_uncorrect_quantity(existing_user, product, product1, cart):
+def test_patch_CartView_with_uncorrect_quantity(existing_user, product, product1, cart):
     client = APIClient()
     client.force_authenticate(user=existing_user)
     body = {
@@ -332,13 +332,13 @@ def test_put_CartView_with_uncorrect_quantity(existing_user, product, product1, 
             {'product_name':product.name, 'quantity':'ss'}
         ]
     }
-    response = client.put(f'/api/carts/{cart.id}/', body, format='json')
+    response = client.patch(f'/api/carts/{cart.id}/', body, format='json')
     assert response.status_code == status.HTTP_400_BAD_REQUEST
     data = response.json()
     assert data['message'] == f'quantity {body["items"][0]["quantity"]} must be number'
 
 
-def test_put_CartView_delete_order_item(existing_user, product):
+def test_patch_CartView_delete_order_item(existing_user, product):
     client = APIClient()
     old_quantity_product = product.quantity
     client.force_authenticate(user=existing_user)
@@ -361,7 +361,7 @@ def test_put_CartView_delete_order_item(existing_user, product):
             {'product_name':product.name, 'quantity':0}
         ]
     }
-    response = client.put(f'/api/carts/{cart.id}/', body1, format='json')
+    response = client.patch(f'/api/carts/{cart.id}/', body1, format='json')
     product.refresh_from_db()
 
     assert not OrderItem.objects.filter(cart=cart, product=product).exists()
@@ -499,7 +499,7 @@ def test_post_paid_order_with_coupon(coupon_code, expected_status, expected_pric
             {'product_name':product.name, 'quantity':1},
         ]
     }
-    client.put(f'/api/carts/{cart.id}/', body, format='json')
+    client.patch(f'/api/carts/{cart.id}/', body, format='json')
 
     body2 = {"code": coupon.code} if coupon_code == "exist" else None
     response = client.post(f'/api/orders/{order.id}/paid/', body2, format='json')
@@ -533,7 +533,7 @@ def test_post_paid_order_with_points(points, expected_price, expected_status, ex
             {'product_name':product.name, 'quantity':1},
         ]
     }
-    client.put(f'/api/carts/{cart.id}/', body, format='json')
+    client.patch(f'/api/carts/{cart.id}/', body, format='json')
 
 
     body1 = {
@@ -571,8 +571,8 @@ def test_check_spent_money_in_account_after_two_order(existing_user, product, ac
             {'product_name':product.name, 'quantity':2},  #<--- price = 200
         ]
     }
-    client.put(f'/api/carts/{cart1.id}/', body1, format='json')
-    client.put(f'/api/carts/{cart2.id}/', body2, format='json')
+    client.patch(f'/api/carts/{cart1.id}/', body1, format='json')
+    client.patch(f'/api/carts/{cart2.id}/', body2, format='json')
 
     cart1.refresh_from_db()
     cart2.refresh_from_db()
@@ -627,7 +627,7 @@ def test_post_calculate(points, code, expected_price, expected_status, existing_
             {'product_name':product.name, 'quantity':1},
         ]
     }
-    client.put(f"/api/carts/{cart.id}/", body, format="json")
+    client.patch(f"/api/carts/{cart.id}/", body, format="json")
 
     #if user didn't type points we use 0 points
     if not points:
@@ -698,7 +698,7 @@ def test_endpoints_change_password(old_password, new_password, new_password_agai
 @pytest.mark.parametrize(
     'new_username, expected_status, expected_response', [
         ('user1', status.HTTP_200_OK,'Your username has been changed'),
-        ('', status.HTTP_400_BAD_REQUEST,'You have to typed fields new_username'),
+        ('', status.HTTP_400_BAD_REQUEST,'You have to typed field new_username'),
         ('user', status.HTTP_400_BAD_REQUEST,'You already have the same username'),
     ]
 )

@@ -13,6 +13,7 @@ from django.utils import timezone
 from decimal import Decimal
 from django.db.models import Q
 from django.db import transaction
+from rest_framework.filters import OrderingFilter
 
 from .tests.test_endpoints import coupon
 
@@ -41,7 +42,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         price_after_discount = order.cart.total_order_price - discount
         return price_after_discount, coupon
 
-    def _validate_points(self, user, points, order):
+    def _validate_points(self, user, points):
         try:
             points = int(points)
         except (ValueError, TypeError):
@@ -115,7 +116,7 @@ class OrderViewSet(viewsets.ModelViewSet):
         points = request.data.get('points', 0)
 
         #validate points
-        result = self._validate_points(request.user, points, order)
+        result = self._validate_points(request.user, points)
         if isinstance(result, Response):
             return result
         points, account = result
@@ -148,24 +149,37 @@ class OrderViewSet(viewsets.ModelViewSet):
         serializer = self.serializer_class(order)
         return Response({
             "message":"your order has been paid",
-            "data": serializer.data},status=status.HTTP_200_OK
-        )
+            "data": serializer.data
+        },status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'])
     def shipped(self, request, pk=None):
+
+        # validate order
         order = Order.objects.filter(pk=pk).first()
-        result = self._validate_order(order, request.user)
-        if isinstance(result, Response):
-            return result
-        order = result
+        if not order:
+            return Response({"message": "Order not found"}, status=status.HTTP_404_NOT_FOUND)
+        if request.user != order.user:
+            return Response({
+                "message": "You are not the owner this order"
+            },status=status.HTTP_403_FORBIDDEN)
+        if order.status != Order.Status.PAID:
+            return Response({
+                "message": "You must paid for your order first to change status to shipped"
+            },status=status.HTTP_400_BAD_REQUEST)
+
+
         order.status = Order.Status.SHIPPED
         order.save()
-        return Response({'message':f'{order.status}'})
+
+        return Response({
+            "message":"Order shipped successfully",
+            "status": order.status
+        },status=status.HTTP_200_OK)
 
 
     @action(detail=True, methods=['post'])
     def calculate(self, request, pk=None):
-        print(self.action_map)
 
         #taking and checking order
         order = Order.objects.filter(pk=pk).first()
@@ -181,7 +195,7 @@ class OrderViewSet(viewsets.ModelViewSet):
 
         # taking and checking points
         points = request.data.get('points', 0)
-        points_result = self._validate_points(request.user, points, order)
+        points_result = self._validate_points(request.user, points)
         if isinstance(points_result, Response):
             return points_result
         points, account = points_result
@@ -211,14 +225,16 @@ class OrderViewSet(viewsets.ModelViewSet):
 
 
 
-class ProductViewSet(viewsets.ModelViewSet):
+class ProductViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = Product.objects.all()
     serializer_class = ProductSerializer
-    filter_backends = [DjangoFilterBackend]
     permission_classes = [IsAuthenticated]
+    filter_backends = [DjangoFilterBackend, OrderingFilter]
     filterset_fields = {
         'price': ['gte', 'lte'],
     }
+    ordering_fields = ['price']
+    ordering = ['price']
 
 class RegisterAPIView(APIView):
     permission_classes = [AllowAny]
@@ -329,7 +345,7 @@ class CartViewSet(viewsets.ModelViewSet):
             "cart": serializer.data
         }, status=status.HTTP_201_CREATED)
 
-    def update(self, request, pk=None):
+    def partial_update(self, request, pk=None):
         user = self.request.user
         cart = Cart.objects.filter(user=user, pk=pk).first()
         validated_cart = self._validate_cart(cart)
@@ -466,13 +482,19 @@ class AccountViewSet(viewsets.ModelViewSet):
 
         if not new_username:
             return Response({
-                "message":"You have to typed fields new_username"
+                "message":"You have to typed field new_username"
             },status=status.HTTP_400_BAD_REQUEST)
 
         if account.user.username == new_username:
             return Response({
                 "message":"You already have the same username"
             },status=status.HTTP_400_BAD_REQUEST)
+
+        if len(new_username) < 3:
+            return Response({
+                "message":"Username is too short it must be at least 3 characters"
+            }, status=status.HTTP_400_BAD_REQUEST)
+
         account.user.username = new_username
         account.user.save()
         return Response({

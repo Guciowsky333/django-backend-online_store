@@ -85,9 +85,12 @@ class RegisterSerializer(serializers.ModelSerializer):
         return user
 
 class AccountSerializer(serializers.ModelSerializer):
+    username = serializers.SerializerMethodField()
     class Meta:
         model = Account
         fields =['username','id','money_spent']
+    def get_username(self,obj):
+        return obj.user.username
 
 
 

@@ -18,18 +18,18 @@ to backend this shop in Local:
 
 
  ## 📌 List of all the most important endpoints
-| Endpoint                                    | Method | Description |
-|---------------------------------------------|-------|-------------|
-| `/api/register/`                            | POST | User registration |
-| `/api/token/`                               | POST | Obtain JWT token |
-| `/api/token/refresh/`                       | POST | Refresh your token |
-| `/api/products/`                            | GET | List all products |
-| `/api/carts/`                               | GET / PUT / POST | Retrieve, update or create user's cart |
-| `/api/orders/`                              | GET / POST | List all user's orders or create new one | 
-| `/api/orders/{order_id}/paid/`              | POST | Mark order as paid |
-| `/api/orders/{order_id}/shipped/`           | POST | Mark order as shipped |   
-| `/api/orders/{order_id}/shipped/calculate/` | POST | Counts finnaly order price |
-| `/api/accounts/{account_id}/`               | GET | Retrieve user's account |
+| Endpoint                            | Method | Description |
+|-------------------------------------|-------|-------------|
+| `/api/register/`                    | POST | User registration |
+| `/api/token/`                       | POST | Obtain JWT token |
+| `/api/token/refresh/`               | POST | Refresh your token |
+| `/api/products/`                    | GET | List all products |
+| `/api/carts/`                       | GET / PUT / POST | Retrieve, update or create user's cart |
+| `/api/orders/`                      | GET / POST | List all user's orders or create new one | 
+| `/api/orders/{order_id}/paid/`      | POST | Mark order as paid |
+| `/api/orders/{order_id}/shipped/`   | POST | Mark order as shipped |   
+| `/api/orders/{order_id}/calculate/` | POST | Counts finnaly order price |
+| `/api/accounts/{account_id}/`       | GET | Retrieve user's account |
 | `/api/accounts/{account_id}/change_password/` | POST | Change user's password |
 | `/api/accounts/{account_id}/change_username/` | POST | Change user's username |
 > for detailed  explanation and examples of each endpoints, see the project wiki 

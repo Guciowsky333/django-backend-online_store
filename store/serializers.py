@@ -27,9 +27,9 @@ class OrderSerializer(serializers.ModelSerializer):
         model = Order
         fields =['id','items', 'total_order_price', 'status']
     def get_total_order_price(self, obj):
-        if hasattr(obj, 'total_order_price') and obj.total_order_price is not None:
-            return obj.total_order_price
-        if hasattr(obj, 'cart') and obj.cart:
+        if obj.status == Order.Status.PAID and obj.final_price is not None:
+            return obj.final_price
+        if obj.cart:
             return obj.cart.total_order_price
         return None
     def get_items(self, obj):
@@ -76,13 +76,7 @@ class RegisterSerializer(serializers.ModelSerializer):
         if data['username'] == data['password']:
             raise serializers.ValidationError("Username can't be the same as password")
         return data
-    def create(self,data):
-        data.pop('password2')
-        user = User.objects.create_user(
-            username=data['username'],
-            password=data['password'],
-        )
-        return user
+
 
 class AccountSerializer(serializers.ModelSerializer):
     username = serializers.SerializerMethodField()

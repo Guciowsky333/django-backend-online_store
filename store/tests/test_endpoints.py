@@ -13,10 +13,10 @@ from django.utils import timezone
 #<------------------------------------------- all fixture objects ---------------------------------------------->
 #fictitious user to test
 @pytest.fixture
-def user(db):
+def test_user(db):
     return User.objects.create_user(
-        username = "testuser",
-        password = "test"
+        username='test',
+        password='test'
     )
 
 #fictitious logged user to test
@@ -86,10 +86,10 @@ def order(db, existing_user, cart):
 )
 
 #test endpoint and tokenu JWT
-def test_order_endpoint(user, auth, expected_status):
+def test_order_endpoint(test_user, auth, expected_status):
     if auth == 'user':
         client = APIClient()
-        client.force_authenticate(user=user)
+        client.force_authenticate(user=test_user)
     elif auth == 'annonymo':
         client = APIClient()
     response = client.get('/api/orders/')
@@ -238,12 +238,12 @@ def test_patch_CartView_quantity_in_store_and_cart(existing_user,product, produc
     old_quantity_product1 = product1.quantity
     body = {
         "items":[
-            {"product_name":product.name,"quantity":'10'},
+            {"product_name":product.name,"quantity":10},
         ]
     }
     client.post('/api/carts/', body , format='json')
     product.refresh_from_db()
-    product1.refresh_from_db()
+
     cart = Cart.objects.get(user=existing_user,)
     body1 = {
         "items":[
@@ -290,9 +290,9 @@ def test_patch_CartView_nonexistent_product(existing_user, cart):
 
 
 #we use user not existing_user and cart that is creating by existing_user
-def test_patch_CartView_nonexistent_cart(user, product, cart):
+def test_patch_CartView_nonexistent_cart(test_user, product, cart):
     client = APIClient()
-    client.force_authenticate(user=user)
+    client.force_authenticate(user=test_user)
     body = {
         "items":[
             {'product_name':product.name, 'quantity':10},
@@ -455,9 +455,9 @@ def test_post_OrderViewSet_with_non_existing_user(existing_user, cart):
     data = response.json()
     assert response.status_code == status.HTTP_401_UNAUTHORIZED
 
-def test_post_OrderViewSet_with_wrong_user(user,cart):
+def test_post_OrderViewSet_with_wrong_user(test_user,cart):
     client = APIClient()
-    client.force_authenticate(user=user)
+    client.force_authenticate(user=test_user)
     body = {
         "cart_id":f'{cart.id}',
     }
@@ -511,64 +511,64 @@ def test_post_paid_order_with_coupon(coupon_code, expected_status, expected_pric
 
     assert response.status_code == expected_status
     assert order.status == Order.Status.PAID
-    assert data["data"]["total_order_price"] == expected_price
+    assert order.final_price == expected_price
     assert data["message"] == "your order has been paid"
 
 
 @pytest.mark.parametrize(
-    'points, expected_price, expected_status',[
-        (100, 0, status.HTTP_200_OK),  #<---- points are the same as order price so order price should be 0
-        ('30', 70, status.HTTP_200_OK),  #<---- user use 30 points so order price should be lower than 30
-        (101, None, status.HTTP_400_BAD_REQUEST),  #<---- user doesn't have that many points
-        (-1, None, status.HTTP_400_BAD_REQUEST),  #<---- points are lower than 0
-        ("a", None, status.HTTP_400_BAD_REQUEST),  #<---- points are not be number
+    'points, expected_price, expected_status', [
+        (100, 0, status.HTTP_200_OK),  # <---- points are the same as order price so order price should be 0
+        ('30', 70, status.HTTP_200_OK),  # <---- user use 30 points so order price should be lower than 30
+        (101, None, status.HTTP_400_BAD_REQUEST),  # <---- user doesn't have that many points
+        (-1, None, status.HTTP_400_BAD_REQUEST),  # <---- points are lower than 0
+        ("a", None, status.HTTP_400_BAD_REQUEST),  # <---- points are not be number
     ]
 )
-def test_post_paid_order_with_points(points, expected_price, expected_status, existing_user, cart, product, order, account):
+def test_post_paid_order_with_points(points, expected_price, expected_status, existing_user, cart, product, order,
+                                     account):
     client = APIClient()
     client.force_authenticate(user=existing_user)
 
     body = {
-        "items":[
-            {'product_name':product.name, 'quantity':1},
+        "items": [
+            {'product_name': product.name, 'quantity': 1},
         ]
     }
     client.patch(f'/api/carts/{cart.id}/', body, format='json')
 
-
     body1 = {
         "points": points,
     }
-    response=client.post(f'/api/orders/{order.id}/paid/', body1, format='json')
+    response = client.post(f'/api/orders/{order.id}/paid/', body1, format='json')
     account.refresh_from_db()
     order.refresh_from_db()
     data = response.json()
     assert response.status_code == expected_status
     if expected_status == 200:
-        assert Decimal(str(data["data"]["total_order_price"])) == Decimal(expected_price)
+        assert order.final_price == expected_price
 
 
 def test_check_spent_money_in_account_after_two_order(existing_user, product, account):
     client = APIClient()
     client.force_authenticate(user=existing_user)
 
-    cart1=Cart.objects.create(
-        user = existing_user,
+    cart1 = Cart.objects.create(
+        user=existing_user,
     )
 
-    cart2=Cart.objects.create(
-        user = existing_user,
+    cart2 = Cart.objects.create(
+        user=existing_user,
     )
 
     body1 = {
-        "items":[
-            {'product_name':product.name, 'quantity':1},  #<--- price = 100
+        "items": [
+            {'product_name': product.name, 'quantity': 1},  # <--- price = 100
         ]
     }
 
     body2 = {
-        "items":[
-            {'product_name':product.name, 'quantity':2},  #<--- price = 200
+        "items": [
+            {'product_name': product.name, 'quantity': 2},  # <--- price = 200
         ]
     }
     client.patch(f'/api/carts/{cart1.id}/', body1, format='json')
@@ -577,16 +577,15 @@ def test_check_spent_money_in_account_after_two_order(existing_user, product, ac
     cart1.refresh_from_db()
     cart2.refresh_from_db()
 
-    order1=Order.objects.create(
-        user = existing_user,
-        cart = cart1,
+    order1 = Order.objects.create(
+        user=existing_user,
+        cart=cart1,
     )
 
-    order2=Order.objects.create(
-        user = existing_user,
-        cart = cart2,
+    order2 = Order.objects.create(
+        user=existing_user,
+        cart=cart2,
     )
-
 
     client.post(f'/api/orders/{order1.id}/paid/')
     client.post(f'/api/orders/{order2.id}/paid/')
@@ -597,8 +596,6 @@ def test_check_spent_money_in_account_after_two_order(existing_user, product, ac
 
     assert (account.money_spent == (product.price * Decimal(body1["items"][0]['quantity']))
             + (product.price * Decimal(body2["items"][0]['quantity'])))
-
-
 
 
 #----------------------------------------- tests endpoint calculate -----------------------------------------------------------
@@ -653,6 +650,52 @@ def test_post_calculate(points, code, expected_price, expected_status, existing_
     if response.status_code == 200:
         assert data["data"]["final_price"] == expected_price
 
+#------------------------------------- tests endpoint shipped ------------------------------------------
+@pytest.mark.parametrize(
+    'order_status, user, expected_order_status, expected_status',[
+        (Order.Status.PAID, 'existing_user', Order.Status.SHIPPED, status.HTTP_200_OK),     #<--- correct status 200
+        (Order.Status.PENDING, 'existing_user', None , status.HTTP_400_BAD_REQUEST),     #<--- order status is pending
+    ]
+)
+def test_post_shipped_order_status(order_status, user, expected_order_status, expected_status, order, existing_user, test_user):
+    client = APIClient()
+    client.force_authenticate(user=existing_user)
+    order.status = order_status
+    order.save()
+
+    response = client.post(f'/api/orders/{order.id}/shipped/')
+    order.refresh_from_db()
+    data = response.json()
+    assert response.status_code == expected_status
+    if response.status_code == 200:
+        assert order.status == expected_order_status
+
+
+@pytest.mark.parametrize(
+    'order_status, user, order_id, expected_status',[
+        (Order.Status.PAID, 'owner', 'wrong', status.HTTP_404_NOT_FOUND),    #<--- user use not exist order
+        (Order.Status.PAID, 'not_owner', 'correct', status.HTTP_403_FORBIDDEN),    #<--- user use exist order but he is not owner
+    ]
+)
+def test_post_shipped_wrong_orderID_and_user(order_status, user, order_id, expected_status, order, existing_user, test_user):
+    client = APIClient()
+    order.status = order_status
+    order.save()
+    if user == 'not_owner':
+        #using test_user but owner of our order is existing_user
+        client.force_authenticate(user=test_user)
+        response = client.post(f'/api/orders/{order.id}/shipped/')
+        assert response.status_code == expected_status
+    if user == 'owner':
+        #using wrong id of order
+        client.force_authenticate(user=existing_user)
+        response = client.post(f'/api/orders/3/shipped/')
+        assert response.status_code == expected_status
+
+
+
+
+
 #--------------------------------------------- tests endpoints to chang account --------------------------------------
 @pytest.mark.parametrize(
     'old_password, new_password, new_password_again, expected_status, expected_response',[
@@ -661,7 +704,7 @@ def test_post_calculate(points, code, expected_price, expected_status, existing_
         ('' , '' , '' , status.HTTP_400_BAD_REQUEST, 'You have to typed all 3 fields'),
 
         ('wrong_password', 'test1', 'test1',
-         status.HTTP_400_BAD_REQUEST, 'Your old password is not correct'),
+         status.HTTP_401_UNAUTHORIZED, 'Your old password is not correct'),
 
         ('test', 'test', 'test',
          status.HTTP_400_BAD_REQUEST, 'Your new password is the same as your old password'),
@@ -674,6 +717,8 @@ def test_post_calculate(points, code, expected_price, expected_status, existing_
     ]
 
 )
+
+
 
 def test_endpoints_change_password(old_password, new_password, new_password_again, expected_status, expected_response, existing_user, account):
     client = APIClient()

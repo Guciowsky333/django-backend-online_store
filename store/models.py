@@ -1,6 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.db.models import F, Sum
 from django.utils import timezone
 from decimal import Decimal
 
@@ -29,6 +30,7 @@ class Order(models.Model):
         choices=Status.choices,
         default=Status.PENDING,
     )
+    final_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
 
     def __str__(self):
         return self.user.username
@@ -54,12 +56,9 @@ class OrderItem(models.Model):
         self.product.save()
         super().delete(*args, **kwargs)
 
-
     @property
     def total_price(self):
         return self.product.price * self.quantity
-
-
 class Coupon(models.Model):
     code = models.CharField(max_length=10, unique=True)
     discount = models.PositiveIntegerField()
@@ -80,7 +79,13 @@ class Cart(models.Model):
 
     @property
     def total_order_price(self):
-        return sum((item.total_price for item in self.items.all()), Decimal('0.00'))
+        result = self.items.aggregate(
+            total=Sum(
+                F('quantity') * F('product__price'),
+                output_field=models.DecimalField()
+            )
+        )
+        return result['total'] or Decimal('0.00')
 
     def __str__(self):
         return self.user.username
@@ -93,6 +98,6 @@ class Cart(models.Model):
 class Account(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='account')
     points = models.PositiveIntegerField(default=0)
-    money_spent = models.PositiveIntegerField(default=0)
+    money_spent = models.DecimalField(decimal_places=2, max_digits=100, default=0)
 
 

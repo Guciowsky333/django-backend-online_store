@@ -1,38 +1,149 @@
-# 🛒 Shop API - Django Rest Framework
+# 🛒 Gaming Accessories Shop - REST API
 
-## 📘 Description
-### Backend for online shop with gaming accessories that handle users, carts, order and points system. All necessary tests are in field tests.
+> Full-featured e-commerce backend with cart management, loyalty points system, and order processing. Built with Django REST Framework to demonstrate clean architecture and backend development best practices.
 
-## ⚙️ Local run
-to backend this shop in Local:
-1. Copies the entire repository git clone:
-    `git clone https://gitlab.com/kacperkubiak.magik/django-backend-online_store`
-2. Enter the folder:
-    `cd django-backend-online_store`
-3. Install all required libraries in your Python virtual environment:
-    `pip install -r requirements.txt`
-4. Run migrations:
-    `python manage.py migrate`
-5. Run server: 
-    `python manage.py runserver`
+---
 
+## 🎯 What Makes This Project Stand Out
 
- ## 📌 List of all the most important endpoints
-| Endpoint                            | Method | Description |
-|-------------------------------------|-------|-------------|
-| `/api/register/`                    | POST | User registration |
-| `/api/token/`                       | POST | Obtain JWT token |
-| `/api/token/refresh/`               | POST | Refresh your token |
-| `/api/products/`                    | GET | List all products |
-| `/api/carts/`                       | GET / PUT / POST | Retrieve, update or create user's cart |
-| `/api/orders/`                      | GET / POST | List all user's orders or create new one | 
-| `/api/orders/{order_id}/paid/`      | POST | Mark order as paid |
-| `/api/orders/{order_id}/shipped/`   | POST | Mark order as shipped |   
-| `/api/orders/{order_id}/calculate/` | POST | Counts finnaly order price |
-| `/api/accounts/{account_id}/`       | GET | Retrieve user's account |
-| `/api/accounts/{account_id}/change_password/` | POST | Change user's password |
-| `/api/accounts/{account_id}/change_username/` | POST | Change user's username |
-> for detailed  explanation and examples of each endpoints, see the project wiki 
+**Business Features:**
+- 🛒 Complete shopping cart lifecycle (create → update → checkout → payment → shipping)
+- 🎁 Loyalty points system - earn points on purchases, redeem for discounts
+- 🎫 Discount coupons with expiration validation
+- 📦 Order status tracking (PENDING → PAID → SHIPPED)
+- 📊 Automatic inventory management with real-time stock updates
 
-# 👤 Project created by
- * Kacper Kubiak
+**Technical Excellence:**
+- ✅ **50+ parametrized pytest tests** covering edge cases and business logic
+- 🏗️ **Clean Architecture** - Services/Validations/Views layer separation
+- 🔒 **JWT Authentication** with token refresh and blacklist
+- 💾 **Transaction-safe operations** - atomic database writes, no race conditions
+- 🎨 **RESTful API design** with proper HTTP methods and status codes
+
+---
+
+## 🛠 Tech Stack
+
+**Framework:** Django 5.2, Django REST Framework  
+**Authentication:** JWT (djangorestframework-simplejwt)  
+**Testing:** pytest, pytest-django  
+**Database:** SQLite (development), PostgreSQL-ready  
+**Additional Tools:** django-filters, python-dotenv
+
+---
+
+## 🚀 Installation & Setup
+```bash
+# 1. Clone repository
+git clone https://gitlab.com/kacperkubiak.magik/django-backend-online_store
+cd django-backend-online_store
+
+# 2. Create virtual environment
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+
+# 3. Install dependencies
+pip install -r requirements.txt
+
+# 4. Run migrations
+python manage.py migrate
+
+# 5. (Optional) Create superuser for admin panel
+python manage.py createsuperuser
+
+# 6. Start development server
+python manage.py runserver
+```
+
+API available at: `http://127.0.0.1:8000/api/`
+
+---
+
+## 🧪 Running Tests
+```bash
+# Run all tests
+pytest
+
+# Run tests with verbose output
+pytest -v
+
+# Run tests with coverage report
+pytest --cov=store
+```
+
+---
+
+## 📚 API Overview
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/register/` | POST | User registration |
+| `/api/token/` | POST | Obtain JWT token |
+| `/api/token/refresh/` | POST | Refresh JWT token |
+| `/api/products/` | GET | List all products (with price filtering) |
+| `/api/carts/` | GET, POST, PATCH, DELETE | Manage shopping cart |
+| `/api/orders/` | GET, POST | View and create orders |
+| `/api/orders/{id}/calculate/` | POST | Calculate final price with discounts |
+| `/api/orders/{id}/paid/` | POST | Mark order as paid |
+| `/api/orders/{id}/shipped/` | POST | Mark order as shipped |
+| `/api/accounts/{id}/` | GET | Get account details |
+| `/api/accounts/{id}/change_password/` | POST | Change password |
+| `/api/accounts/{id}/change_username/` | POST | Change username |
+
+> 📖 **For detailed API documentation with request/response examples, validation rules, and error handling:**  
+> **[➡️ See Project Wiki](https://gitlab.com/kacperkubiak.magik/django-backend-online_store/-/wikis/home)**
+
+---
+
+## 🏗️ Project Architecture
+```
+store/
+├── models.py           # Database models (Product, Order, Cart, Account)
+├── serializers.py      # DRF serializers
+├── views.py            # API endpoints (thin controllers)
+├── services.py         # Business logic layer
+├── validations.py      # Input validation layer
+├── tests.py            # 50+ pytest tests
+└── urls.py             # URL routing
+```
+
+**Design Pattern:** Service Layer Architecture
+
+- **views.py** - HTTP request/response handling (thin controllers)
+- **services.py** - Business logic, transactions, calculations
+- **validations.py** - Input validation, security checks, constraints
+
+This separation ensures clean code, testability, and maintainability.
+
+---
+
+## 🎓 Skills Demonstrated
+
+- **Clean Code Architecture** - Service/validation layer separation, single responsibility principle
+- **Comprehensive Testing** - Parametrized tests, fixtures, edge case coverage
+- **Django Best Practices** - ORM optimization, transactions, model validation
+- **REST API Design** - Proper HTTP methods, status codes, error responses
+- **Authentication & Security** - JWT tokens, permission classes, input validation
+- **Complex Business Logic** - Multi-step workflows, discount calculations, inventory management
+
+---
+
+## 📌 Project Highlights
+
+**Why this project stands out among junior portfolios:**
+
+1. **Real-world complexity** - Not just a simple CRUD app. Implements complete e-commerce flow with business rules.
+
+2. **Professional architecture** - Clean separation of concerns that you'd see in production codebases.
+
+3. **Test coverage** - 50+ tests with parametrization. Most junior projects have zero tests.
+
+4. **Transaction safety** - Handles concurrent operations correctly with atomic transactions.
+
+5. **Complete documentation** - Detailed Wiki with examples for every endpoint.
+
+---
+
+## 👤 Author
+
+**Kacper Kubiak**

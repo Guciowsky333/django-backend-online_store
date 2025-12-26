@@ -1,6 +1,6 @@
 # 🛒 Gaming Accessories Shop - REST API
 
-> Full-featured e-commerce backend with cart management, loyalty points system, and order processing. Built with Django REST Framework to demonstrate clean architecture and backend development best practices.
+> Full-featured e-commerce backend with cart management, loyalty points system, and order processing. Built with Django REST Framework and containerized with Docker, demonstrating clean architecture, backend best practices, and PostgreSQL integration.
 
 ---
 
@@ -18,6 +18,7 @@
 - 🏗️ **Clean Architecture** - Services/Validations/Views layer separation
 - 🔒 **JWT Authentication** with token refresh and blacklist
 - 💾 **Transaction-safe operations** - atomic database writes, no race conditions
+- 🐳 Dockerized Setup - web and database in separate containers, PostgreSQL instead of SQLite
 - 🎨 **RESTful API design** with proper HTTP methods and status codes
 
 ---
@@ -27,8 +28,8 @@
 **Framework:** Django 5.2, Django REST Framework  
 **Authentication:** JWT (djangorestframework-simplejwt)  
 **Testing:** pytest, pytest-django  
-**Database:** SQLite (development), PostgreSQL-ready  
-**Additional Tools:** django-filters, python-dotenv
+**Database:** PostgreSQL (Docker container) 
+**Additional Tools:** docker, docker-compose, django-filters, python-dotenv
 
 ---
 
@@ -38,21 +39,15 @@
 git clone https://gitlab.com/kacperkubiak.magik/django-backend-online_store
 cd django-backend-online_store
 
-# 2. Create virtual environment
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+# 2. Build and start Docker containers
+docker-compose up --build
 
 # 3. Install dependencies
 pip install -r requirements.txt
 
-# 4. Run migrations
-python manage.py migrate
+# 4. (Optional) Create superuser for admin panel
+docker-compose exec web python manage.py createsuperuser
 
-# 5. (Optional) Create superuser for admin panel
-python manage.py createsuperuser
-
-# 6. Start development server
-python manage.py runserver
 ```
 
 API available at: `http://127.0.0.1:8000/api/`
@@ -61,14 +56,12 @@ API available at: `http://127.0.0.1:8000/api/`
 
 ## 🧪 Running Tests
 ```bash
-# Run all tests
-pytest
+# Run all tests inside web container
+docker-compose exec web pytest
 
 # Run tests with verbose output
-pytest -v
+docker-compose exec web pytest -v
 
-# Run tests with coverage report
-pytest --cov=store
 ```
 
 ---
@@ -125,6 +118,7 @@ This separation ensures clean code, testability, and maintainability.
 - **REST API Design** - Proper HTTP methods, status codes, error responses
 - **Authentication & Security** - JWT tokens, permission classes, input validation
 - **Complex Business Logic** - Multi-step workflows, discount calculations, inventory management
+- **Docker & Containerization** - Isolated services, PostgreSQL integration, production-ready setup
 
 ---
 
@@ -140,6 +134,8 @@ This separation ensures clean code, testability, and maintainability.
 
 4. **Transaction safety** - Handles concurrent operations correctly with atomic transactions.
 
+5. **Containerized setup** - Web and database run in separate Docker containers using PostgreSQL.
+
 5. **Complete documentation** - Detailed Wiki with examples for every endpoint.
 
 ---
@@ -147,3 +143,5 @@ This separation ensures clean code, testability, and maintainability.
 ## 👤 Author
 
 **Kacper Kubiak**
+- GitLab: [kacperkubiak.magik](https://gitlab.com/kacperkubiak.magik/django-backend-online_store)  
+- GitHub: [Guciowsky333](https://github.com/Guciowsky333/django-backend-online_store)

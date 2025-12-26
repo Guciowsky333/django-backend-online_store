@@ -143,6 +143,7 @@ class CartViewSet(viewsets.ModelViewSet):
         return {order_item.product.id:order_item for order_item in order_items}
 
 
+    @transaction.atomic
     def create(self, request):
         user = request.user
         items = request.data.get('items')
@@ -156,8 +157,7 @@ class CartViewSet(viewsets.ModelViewSet):
             "cart": serializer.data
         }, status=status.HTTP_201_CREATED)
 
-
-
+    @transaction.atomic
     def partial_update(self, request, pk=None):
         user = self.request.user
         cart = Cart.objects.filter(user=user, pk=pk).first()
